@@ -219,6 +219,34 @@ details.prices[open] summary::after{transform:rotate(90deg)}
 .code button{position:absolute;top:6px;right:6px}
 .form-err{color:var(--danger);font-weight:600;font-size:14px;margin-top:8px;min-height:1em}
 .share-link{display:block;width:100%;margin-top:10px;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg);font-size:16px;color:var(--muted)}
+
+/* ---------- Online-Speicher ---------- */
+.status{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;padding:4px 10px;border-radius:999px;background:var(--head-soft);color:rgba(255,255,255,.85)}
+.status::before{content:"";width:8px;height:8px;border-radius:50%;background:#9a9993}
+.status.online::before{background:#4ade80}
+.status.offline::before,.status.connecting::before{background:#fbbf24}
+.status.error::before{background:#f87171}
+.head-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.cloud-card h2{margin:0 0 4px;font-size:17px}
+.cloud-card p{margin:0 0 12px;color:var(--muted);font-size:14.5px}
+.cloud-card .btns{display:flex;gap:8px;flex-wrap:wrap}
+.err-banner{background:#fde2e2;color:#9b1c1c;font-size:14px;font-weight:600;padding:10px 14px;border-radius:12px;margin-bottom:14px}
+@media (prefers-color-scheme: dark){.err-banner{background:#3b1414;color:#fca5a5}}
+.err-banner button{margin-top:8px}
+.modal p{margin:6px 0 0;color:var(--muted);font-size:14.5px}
+.modal textarea{display:block;width:100%;margin-top:6px;padding:12px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg);
+  font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ink);min-height:150px;resize:vertical}
+.modal textarea:focus{outline:none;border-color:var(--accent)}
+.steps{margin:14px 0 0;padding:0;list-style:none;counter-reset:s}
+.steps li{counter-increment:s;position:relative;padding:0 0 12px 34px;font-size:14.5px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:24px;height:24px;border-radius:50%;background:var(--accent);color:#fff;
+  font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center}
+.steps b{font-weight:750}
+.code{position:relative;margin-top:8px}
+.code pre{margin:0;background:var(--bg);border-radius:10px;padding:10px 12px;font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;overflow:auto;white-space:pre}
+.code button{position:absolute;top:6px;right:6px}
+.form-err{color:var(--danger);font-weight:600;font-size:14px;margin-top:8px;min-height:1em}
+.share-link{display:block;width:100%;margin-top:10px;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg);font-size:16px;color:var(--muted)}
 </style>
 </head>
 <body>
@@ -300,9 +328,17 @@ function load(){
   return {version:1, events:[]};
 }
 var state = load();
-var familyCode = lsGet(CODE_KEY);
+/* Eine feste gemeinsame Liste für alle, die die Seite öffnen */
+var FAMILY_CODE = "ru4mkuwcc9cn324zhdknz96uz5529ut7";
+var familyCode = FAMILY_CODE;
 var migrateCandidates = null;
 try { migrateCandidates = JSON.parse(lsGet(MIGRATE_KEY) || "null"); } catch(e){}
+/* Erster Start mit der festen Liste: was bisher nur auf diesem Gerät lag, wird einmalig mit hochgeladen */
+var FIXED_KEY = "arenaKarten.festeListe";
+if (lsGet(FIXED_KEY) !== FAMILY_CODE){
+  if (state.events.length && !migrateCandidates){ migrateCandidates = state.events.slice(); lsSet(MIGRATE_KEY, JSON.stringify(migrateCandidates)); }
+  lsSet(FIXED_KEY, FAMILY_CODE); lsDel(CODE_KEY);
+}
 
 /* ===== Speichern ===== */
 var timers = {};      // verzögertes Speichern je Spieltag
@@ -478,37 +514,6 @@ function runMigration(remote){
   extra.forEach(function(e){ normalize(e); state.events.push(e); cloudSet(e); });
   if (extra.length){ cacheLocal(); toast(extra.length + " Spieltag(e) übernommen"); }
 }
-function createFamily(){
-  familyCode = newCode(); lsSet(CODE_KEY, familyCode);
-  state.events.forEach(function(e){ queue[e.id] = "set"; });   // neue Liste ist leer: alles hochladen
-  connectCloud(); renderList(); openShare(true);
-}
-function joinFamily(code){
-  history.replaceState(null, "", location.pathname + location.search + "#/");
-  if (code === familyCode){ route(); return; }
-  if (familyCode && !confirm("Dieses Gerät ist schon mit einer anderen gemeinsamen Liste verbunden. Zur Liste aus dem Link wechseln?")){ route(); return; }
-  var had = state.events.length && !familyCode;
-  if (had && confirm("Auf diesem Gerät sind schon " + state.events.length + " Spieltag(e) gespeichert. Sollen die in die gemeinsame Liste übernommen werden?")){
-    migrateCandidates = state.events.slice(); lsSet(MIGRATE_KEY, JSON.stringify(migrateCandidates));
-  } else if (state.events.length){
-    lsSet(BACKUP_KEY, JSON.stringify(state));
-  }
-  state.events = []; cacheLocal();
-  familyCode = code; lsSet(CODE_KEY, code);
-  connectCloud(); renderList();
-  toast("Mit gemeinsamer Liste verbunden");
-}
-function leaveFamily(){
-  if (!confirm("Dieses Gerät von der gemeinsamen Liste trennen? Online bleibt alles erhalten, und mit dem Link kannst du dich jederzeit wieder verbinden.")) return;
-  flushAll();
-  if (unsub){ unsub(); unsub = null; }
-  lsSet(BACKUP_KEY, JSON.stringify(state));
-  familyCode = null; lsDel(CODE_KEY);
-  state.events = []; cacheLocal();
-  status = "local"; statusMsg = ""; renderList();
-}
-function shareLink(){ return location.origin + location.pathname + "#k=" + familyCode; }
-
 function statusHtml(){ return '<span class="status ' + status + '">' + STATUS_TEXT[status] + '</span>'; }
 function refreshStatus(){
   app.querySelectorAll(".status").forEach(function(el){ el.className = "status " + status; el.textContent = STATUS_TEXT[status]; });
@@ -572,18 +577,6 @@ function ticketHtml(ev){
     '<div class="tb"><div class="tt">'+esc(ev.title || "Spieltag")+'</div><div class="tm">'+meta+'</div></div>'+
   '</a>';
 }
-function cloudCardHtml(){
-  if (!familyCode){
-    return '<div class="card cloud-card"><h2>Gemeinsam nutzen</h2>'+
-      '<p>Gerade wird nur auf diesem Gerät gespeichert. Leg eine gemeinsame Liste an und schick den Link an deine Familie, dann sehen alle dieselben Spieltage, auf jedem Handy.</p>'+
-      '<div class="btns"><button class="btn primary small" data-act="create-family">Gemeinsame Liste anlegen</button></div>'+
-      '<p style="margin:10px 0 0;font-size:13px">Du hast einen Link bekommen? Dann öffne einfach den Link.</p></div>';
-  }
-  return '<div class="card cloud-card"><h2>Gemeinsame Liste</h2>'+
-    '<p>Alle, die euren Link geöffnet haben, sehen und bearbeiten dieselben Spieltage.</p>'+
-    '<div class="btns"><button class="btn soft small" data-act="share">Link teilen</button>'+
-    '<button class="btn soft small" data-act="leave">Dieses Gerät trennen</button></div></div>';
-}
 function renderList(keepScroll){
   currentId = null;
   document.title = "Arena-Karten";
@@ -594,7 +587,6 @@ function renderList(keepScroll){
     .sort(function(a,b){ return b.date.localeCompare(a.date) || (b.createdAt||0)-(a.createdAt||0); });
   var h = '<header class="top"><div class="wrap"><div class="head-top"><div class="kicker">Kartenplanung</div>'+statusHtml()+'</div><h1>Spieltage</h1></div></header>'+
     '<main><div class="wrap">' + bannerHtml() +
-    (familyCode ? '' : cloudCardHtml()) +
     '<button class="btn primary block big" data-act="new-event">+ Neuer Spieltag</button>';
   if (!state.events.length){
     h += '<div class="card empty" style="margin-top:18px">' + (status === "connecting"
@@ -603,12 +595,10 @@ function renderList(keepScroll){
   }
   if (upcoming.length) h += '<div class="sec-h">Anstehend</div>' + upcoming.map(ticketHtml).join("");
   if (past.length) h += '<div class="sec-h">Vergangen</div>' + past.map(ticketHtml).join("");
-  h += '<div class="data">' + (familyCode ? cloudCardHtml() : '') +
+  h += '<div class="data">' +
       '<div class="btns"><button class="btn soft small" data-act="export">Backup speichern</button>'+
       '<button class="btn soft small" data-act="import">Backup laden</button></div>'+
-      '<p>' + (familyCode
-        ? 'Die Spieltage liegen online in eurer gemeinsamen Liste und zusätzlich auf diesem Gerät, damit es auch ohne Netz geht.'
-        : 'Alles wird nur auf diesem Gerät in diesem Browser gespeichert.') + '</p></div>';
+      '<p>Alle, die diese Seite öffnen, sehen und bearbeiten dieselben Spieltage. Eine Kopie liegt zusätzlich auf diesem Gerät, damit es auch ohne Netz geht.</p></div>';
   h += '</div></main>';
   var y = window.scrollY;
   app.innerHTML = h;
@@ -724,21 +714,6 @@ function copyText(text, input){
   else fallback();
   function fallback(){ if (input){ input.focus(); input.select(); try { document.execCommand("copy"); done(); } catch(e){} } }
 }
-function openShare(isNew){
-  var link = shareLink();
-  var canShare = !!navigator.share;
-  openModal(
-    '<h2>' + (isNew ? 'Gemeinsame Liste ist angelegt' : 'Link für die Familie') + '</h2>'+
-    '<p>Schick diesen Link an alle, die mit eintragen sollen, und öffne ihn auch selbst auf deinem Handy. Wer den Link hat, kann alles sehen und ändern, also nur an die richtigen Leute schicken.</p>'+
-    '<input class="share-link" id="shLink" readonly value="' + esc(link) + '">'+
-    '<div class="actions">' + (canShare ? '<button class="btn primary" id="shShare">Teilen …</button>' : '') +
-      '<button class="btn ' + (canShare ? 'ghost' : 'primary') + '" id="shCopy">Kopieren</button></div>'+
-    '<div class="actions" style="margin-top:8px"><button class="btn ghost" data-close>Fertig</button></div>',
-    function(e, wrap){
-      if (e.target.closest("#shCopy")) copyText(link, wrap.querySelector("#shLink"));
-      if (e.target.closest("#shShare")) navigator.share({title:"Arena-Karten", text:"Unsere gemeinsame Kartenliste für die EWE-Arena-Spiele:", url:link}).catch(function(){});
-    });
-}
 function openNewEvent(){
   var prev = state.events.filter(function(e){ return e.ewe && e.groups.some(function(g){ return g.people.length; }); })
     .sort(function(a,b){ return b.date.localeCompare(a.date); });
@@ -787,9 +762,6 @@ app.addEventListener("click", function(e){
   if (act === "new-event") return openNewEvent();
   if (act === "export") return exportData();
   if (act === "import") return document.getElementById("importFile").click();
-  if (act === "create-family") return createFamily();
-  if (act === "share") return openShare(false);
-  if (act === "leave") return leaveFamily();
   if (act === "retry") return location.reload();
   var ev = findEvent(currentId); if (!ev) return;
   var gEl = b.closest("[data-gid]"), pEl = b.closest("[data-pid]");
@@ -912,8 +884,7 @@ document.getElementById("importFile").addEventListener("change", function(e){
 /* ===== Navigation ===== */
 function route(keepScroll){
   var h = location.hash;
-  var k = h.match(/^#k=([a-z0-9]{24,64})$/i);
-  if (k){ joinFamily(k[1].toLowerCase()); return; }
+  if (/^#k=/.test(h)){ history.replaceState(null, "", location.pathname + location.search + "#/"); h = "#/"; }
   var m = h.match(/^#\/e\/(.+)$/);
   if (m){
     var ev = findEvent(decodeURIComponent(m[1]));
