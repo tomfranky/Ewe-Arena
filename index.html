@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Arena-Karten</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Arena-Karten">
+<meta name="theme-color" content="#17171a">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" type="image/png" href="icon.png">
+<style>
+:root{
+  --bg:#f3f1ea; --card:#ffffff; --ink:#17171a; --muted:#6c6b66; --line:#e3e0d6;
+  --head:#17171a; --head-ink:#ffffff; --head-soft:rgba(255,255,255,.10);
+  --accent:#e0451b; --accent-soft:#fde6dd;
+  --ok:#157a3c; --ok-bg:#dcf2e3; --warn:#9a5506; --warn-bg:#fcefd2;
+  --danger:#c0262d;
+  --c-regulaer:#3f4655; --c-ermaessigt:#1d5fd1; --c-rabattiert:#7a3fd1; --c-dauerkarte:#0d7a6f;
+  --radius:16px;
+  --shadow:0 1px 0 rgba(0,0,0,.04), 0 8px 24px rgba(23,23,26,.06);
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#111113; --card:#1c1c20; --ink:#f2f1ee; --muted:#9b9a94; --line:#2f2f35;
+    --head:#000000; --head-soft:rgba(255,255,255,.09);
+    --accent-soft:#3a1d13;
+    --ok:#62d68e; --ok-bg:#15301f; --warn:#f2b65c; --warn-bg:#36280d;
+    --danger:#ff6b6b;
+    --c-regulaer:#5d6679; --c-ermaessigt:#3b78e7; --c-rabattiert:#8f5be6; --c-dauerkarte:#14968a;
+    --shadow:0 1px 0 rgba(255,255,255,.03);
+  }
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  font-variant-numeric:tabular-nums;-webkit-tap-highlight-color:transparent}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+.wrap{max-width:640px;margin:0 auto;padding:0 16px}
+
+/* ---------- Kopfbereich ---------- */
+header.top{background:var(--head);color:var(--head-ink);padding:calc(env(safe-area-inset-top) + 20px) 0 22px}
+.kicker{font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:#f59a7a;font-weight:800}
+header.top h1{margin:4px 0 0;font-size:34px;line-height:1.05;font-weight:850;letter-spacing:-.02em}
+.back{display:inline-block;color:#f59a7a;text-decoration:none;font-weight:700;font-size:15px;margin-bottom:10px}
+.title-input{display:block;width:100%;background:transparent;border:0;border-bottom:2px solid transparent;
+  color:var(--head-ink);font-size:28px;font-weight:850;letter-spacing:-.02em;padding:2px 0 4px;border-radius:0}
+.title-input:focus{outline:none;border-bottom-color:var(--accent)}
+.title-input::placeholder{color:rgba(255,255,255,.4)}
+.head-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.date-input{background:var(--head-soft);border:0;border-radius:10px;color:var(--head-ink);padding:9px 12px;color-scheme:dark;font-size:16px;min-height:42px}
+.seg{display:inline-flex;background:var(--head-soft);border-radius:12px;padding:3px}
+.seg button{border:0;background:transparent;color:rgba(255,255,255,.75);padding:8px 12px;border-radius:9px;font-weight:700;font-size:15px}
+.seg button.on{background:var(--accent);color:#fff}
+
+/* ---------- Allgemein ---------- */
+main{padding:18px 0 130px}
+.btn{appearance:none;border:0;border-radius:12px;padding:12px 16px;font-weight:700;font-size:16px}
+.btn.primary{background:var(--accent);color:#fff}
+.btn.primary:disabled{opacity:.35;cursor:default}
+.btn.block{display:block;width:100%}
+.btn.big{padding:16px;font-size:17px}
+.btn.ghost{background:transparent;border:1.5px dashed var(--line);color:var(--ink)}
+.btn.soft{background:var(--card);box-shadow:var(--shadow)}
+.btn.small{padding:9px 12px;font-size:15px}
+.btn.danger-link{background:transparent;color:var(--danger);font-weight:600;padding:10px 0;margin-top:26px}
+.sec-h{font-size:12.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:800;margin:26px 0 10px}
+.card{background:var(--card);border-radius:var(--radius);padding:14px 14px;box-shadow:var(--shadow);margin-bottom:14px}
+.muted{color:var(--muted)}
+.empty{text-align:center;padding:28px 18px;color:var(--muted)}
+.empty strong{display:block;color:var(--ink);font-size:18px;margin-bottom:4px}
+
+/* ---------- Spieltage als Tickets ---------- */
+.ticket{display:flex;align-items:stretch;background:var(--card);border-radius:14px;text-decoration:none;color:inherit;
+  margin-bottom:12px;box-shadow:var(--shadow);overflow:hidden;min-height:84px}
+.stub{position:relative;width:78px;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:10px 4px;border-right:2px dashed var(--bg)}
+.stub::before,.stub::after{content:"";position:absolute;right:-9px;width:16px;height:16px;border-radius:50%;background:var(--bg)}
+.stub::before{top:-8px}.stub::after{bottom:-8px}
+.ticket.ewe .stub{background:var(--accent);color:#fff}
+.ticket.other .stub{background:var(--line);color:var(--muted)}
+.stub .d{font-size:28px;font-weight:850;line-height:1}
+.stub .m{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.1em;margin-top:2px}
+.stub .w{font-size:12px;opacity:.85;margin-top:2px}
+.ticket .tb{flex:1;min-width:0;padding:12px 14px;display:flex;flex-direction:column;justify-content:center}
+.ticket .tt{font-weight:750;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ticket .tm{font-size:14px;color:var(--muted);margin-top:3px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.badge{display:inline-block;font-size:11.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;padding:2px 7px;border-radius:6px}
+.badge.ewe{background:var(--accent-soft);color:var(--accent)}
+.badge.other{background:var(--line);color:var(--muted)}
+.pill{display:inline-block;font-size:13px;font-weight:750;padding:4px 9px;border-radius:999px;white-space:nowrap}
+.pill.ok{background:var(--ok-bg);color:var(--ok)}
+.pill.open{background:var(--warn-bg);color:var(--warn)}
+.ticket .ts{align-self:center;padding-right:12px}
+
+/* ---------- Gruppen & Personen ---------- */
+.group{border-left:5px solid var(--warn-bg);padding-top:10px}
+.group.is-paid{border-left-color:var(--ok)}
+.group.no-cost{border-left-color:var(--line)}
+.group-head{display:flex;align-items:center;gap:8px}
+.group-name{flex:1;min-width:0;border:0;background:transparent;font-size:13px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;
+  color:var(--muted);padding:6px 0;border-bottom:1.5px dashed transparent;border-radius:0}
+.group-name:focus{outline:none;border-bottom-color:var(--accent);color:var(--ink)}
+.group-name::placeholder{color:var(--muted);opacity:.75}
+.icon-btn{border:0;background:transparent;color:var(--muted);width:38px;height:38px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.icon-btn:hover{background:var(--bg)}
+.icon-btn svg{width:18px;height:18px}
+.people{list-style:none;margin:0;padding:0}
+.person{padding:10px 0 12px;border-bottom:1px solid var(--line)}
+.person-top{display:flex;align-items:center;gap:8px}
+.pname{flex:1;min-width:0;border:0;background:transparent;font-size:17px;font-weight:650;padding:6px 0;border-bottom:1.5px dashed var(--line);border-radius:0}
+.pname:focus{outline:none;border-bottom-color:var(--accent)}
+.price{font-weight:800;min-width:74px;text-align:right}
+.chips{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-top:9px}
+@media (max-width:374px){.chips{grid-template-columns:repeat(2,1fr)}}
+.chip{border:1.5px solid var(--line);background:transparent;border-radius:999px;padding:7px 2px;font-size:13px;font-weight:700;color:var(--muted);white-space:nowrap;text-align:center;letter-spacing:-.01em;min-width:0}
+.chip.on{background:var(--c);border-color:var(--c);color:#fff}
+.t-regulaer{--c:var(--c-regulaer)}.t-ermaessigt{--c:var(--c-ermaessigt)}.t-rabattiert{--c:var(--c-rabattiert)}.t-dauerkarte{--c:var(--c-dauerkarte)}
+.add-person{margin-top:10px}
+.group-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;padding-top:2px}
+.subtotal{font-size:15px;color:var(--muted)}
+.subtotal strong{display:block;color:var(--ink);font-size:20px;font-weight:850}
+.paytoggle{border:0;border-radius:999px;padding:10px 16px;font-weight:800;font-size:15px;display:inline-flex;align-items:center;gap:6px}
+.paytoggle.open{background:var(--warn-bg);color:var(--warn)}
+.paytoggle.ok{background:var(--ok-bg);color:var(--ok)}
+.paytoggle .dot{width:16px;height:16px;border-radius:50%;border:2px solid currentColor;display:inline-flex;align-items:center;justify-content:center}
+.paytoggle.ok .dot{background:currentColor}
+.paytoggle.ok .dot::after{content:"";width:6px;height:3px;border-left:2px solid var(--ok-bg);border-bottom:2px solid var(--ok-bg);transform:rotate(-45deg) translate(1px,-1px)}
+
+/* ---------- Übersicht ---------- */
+.summary h2{margin:0 0 10px;font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:800}
+.total-line{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.total-line .big{font-size:32px;font-weight:850;letter-spacing:-.02em}
+.counts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}
+.count{background:var(--bg);border-radius:12px;padding:10px 6px;text-align:center}
+.count .n{font-size:24px;font-weight:850;color:var(--c)}
+.count .l{font-size:12px;font-weight:700;color:var(--muted)}
+.paid-split{display:flex;gap:8px}
+.paid-split > div{flex:1;border-radius:12px;padding:10px 12px}
+.paid-split .p-ok{background:var(--ok-bg);color:var(--ok)}
+.paid-split .p-open{background:var(--warn-bg);color:var(--warn)}
+.paid-split .v{font-size:19px;font-weight:850}
+.paid-split .k{font-size:13px;font-weight:700}
+
+details.prices summary{cursor:pointer;font-weight:700;list-style:none}
+details.prices summary::-webkit-details-marker{display:none}
+details.prices summary::after{content:"›";float:right;transition:transform .2s;font-size:20px;line-height:1}
+details.prices[open] summary::after{transform:rotate(90deg)}
+.price-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.price-grid label{font-size:13px;font-weight:700;color:var(--muted)}
+.price-grid .field{display:flex;align-items:center;gap:6px;margin-top:4px;background:var(--bg);border-radius:10px;padding:0 12px}
+.price-grid input{width:100%;border:0;background:transparent;padding:10px 0;font-size:17px;font-weight:700}
+.price-grid input:focus{outline:none}
+.hint{font-size:13px;color:var(--muted);margin:10px 0 0}
+
+.note-card h2{margin:0 0 6px;font-size:19px}
+.note-card p{margin:0;color:var(--muted)}
+
+/* ---------- Untere Leiste ---------- */
+.totalbar{position:fixed;left:0;right:0;bottom:0;background:var(--head);color:var(--head-ink);
+  padding:12px 0 calc(12px + env(safe-area-inset-bottom));z-index:20}
+.totalbar .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.totalbar .tl{font-size:13px;opacity:.7;font-weight:600}
+.totalbar .tv{font-size:22px;font-weight:850}
+
+/* ---------- Dialog ---------- */
+.modal-back{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center;z-index:50}
+.modal{background:var(--card);width:100%;max-width:520px;border-radius:22px 22px 0 0;padding:22px 18px calc(20px + env(safe-area-inset-bottom));max-height:92vh;overflow:auto}
+@media (min-width:600px){.modal-back{align-items:center}.modal{border-radius:22px}}
+.modal h2{margin:0 0 6px;font-size:22px;font-weight:850}
+.modal label{display:block;font-size:13px;font-weight:700;color:var(--muted);margin-top:14px}
+.modal input,.modal select{display:block;width:100%;margin-top:6px;padding:12px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg);font-size:16px;color:var(--ink)}
+.modal input:focus,.modal select:focus{outline:none;border-color:var(--accent)}
+.q{font-size:13px;font-weight:700;color:var(--muted);margin-top:16px}
+.choice{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
+.choice button{border:2px solid var(--line);background:var(--bg);border-radius:14px;padding:14px 10px;font-weight:800;font-size:16px;color:var(--ink);text-align:center}
+.choice button small{display:block;font-weight:600;font-size:12.5px;color:var(--muted);margin-top:2px}
+.choice button.on{border-color:var(--accent);background:var(--accent-soft)}
+.modal .actions{display:flex;gap:10px;margin-top:22px}
+.modal .actions .btn{flex:1}
+
+/* ---------- Daten & Meldungen ---------- */
+.data{margin-top:34px;padding-top:18px;border-top:1px solid var(--line);font-size:14px;color:var(--muted)}
+.data .btns{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.data p{margin:6px 0}
+.toast{position:fixed;right:12px;top:calc(env(safe-area-inset-top) + 10px);transform:translateY(-30px);opacity:0;
+  background:var(--ok-bg);color:var(--ok);padding:5px 12px;border-radius:999px;font-size:14px;font-weight:700;transition:.25s;z-index:60;pointer-events:none}
+.toast.show{opacity:1;transform:translateY(0)}
+.warn-banner{background:var(--warn-bg);color:var(--warn);font-size:14px;font-weight:600;padding:10px 14px;border-radius:12px;margin-bottom:14px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="toast" class="toast">Gespeichert</div>
+<input type="file" id="importFile" accept="application/json,.json" hidden>
+
+<script>
+(function(){
+"use strict";
+
+/* ===== Einstellungen ===== */
+var KEY = "arenaKarten.v1";
+var TYPES = [
+  {id:"regulaer",   label:"Regulär"},
+  {id:"ermaessigt", label:"Ermäßigt"},
+  {id:"rabattiert", label:"Rabattiert"},
+  {id:"dauerkarte", label:"Dauerkarte"}
+];
+var DEFAULT_PRICES = {regulaer:13, ermaessigt:10, rabattiert:8, dauerkarte:0};
+
+var app = document.getElementById("app");
+var storageOk = true;
+var currentId = null;
+
+/* ===== Hilfsfunktionen ===== */
+function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,8); }
+function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){
+  return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]; }); }
+var eurFmt = new Intl.NumberFormat("de-DE",{style:"currency",currency:"EUR"});
+function eur(n){ return eurFmt.format(n || 0); }
+function pad(n){ return String(n).padStart(2,"0"); }
+function isoToday(){ var d = new Date(); return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate()); }
+function parseIso(s){ var p = String(s||"").split("-").map(Number); return new Date(p[0], (p[1]||1)-1, p[2]||1); }
+function fmtDateLong(s){ return parseIso(s).toLocaleDateString("de-DE",{weekday:"long",day:"numeric",month:"long",year:"numeric"}); }
+function typeLabel(id){ for (var i=0;i<TYPES.length;i++) if (TYPES[i].id===id) return TYPES[i].label; return id; }
+var ICON_TRASH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>';
+var ICON_X = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+
+/* ===== Speichern ===== */
+function load(){
+  try {
+    var raw = localStorage.getItem(KEY);
+    if (raw){ var d = JSON.parse(raw); if (d && Array.isArray(d.events)) return d; }
+  } catch(e){ storageOk = false; }
+  return {version:1, events:[]};
+}
+var state = load();
+var persistAsked = false;
+function save(silent){
+  try {
+    localStorage.setItem(KEY, JSON.stringify(state));
+    storageOk = true;
+    if (!silent) toast("Gespeichert");
+    if (!persistAsked && navigator.storage && navigator.storage.persist){ persistAsked = true; navigator.storage.persist().catch(function(){}); }
+  } catch(e){ storageOk = false; }
+}
+var saveTimer = null;
+function saveSoon(){ clearTimeout(saveTimer); saveTimer = setTimeout(function(){ save(); }, 600); }
+var toastTimer = null;
+function toast(msg){
+  var t = document.getElementById("toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(toastTimer); toastTimer = setTimeout(function(){ t.classList.remove("show"); }, 1100);
+}
+
+/* ===== Rechnen ===== */
+function priceOf(ev, type){ var v = Number(ev.prices && ev.prices[type]); return isFinite(v) ? v : 0; }
+function groupSum(ev, g){ return g.people.reduce(function(s,p){ return s + priceOf(ev, p.type); }, 0); }
+function stats(ev){
+  var c = {regulaer:0, ermaessigt:0, rabattiert:0, dauerkarte:0}, total = 0, paid = 0, persons = 0;
+  ev.groups.forEach(function(g){
+    var s = groupSum(ev, g); total += s; if (g.paid) paid += s;
+    g.people.forEach(function(p){ c[p.type] = (c[p.type]||0) + 1; persons++; });
+  });
+  return {counts:c, total:total, paid:paid, open:total-paid, persons:persons};
+}
+function findEvent(id){ for (var i=0;i<state.events.length;i++) if (state.events[i].id===id) return state.events[i]; return null; }
+function newPerson(type){ return {id:uid(), name:"", type:type||"regulaer"}; }
+function newGroup(){ return {id:uid(), name:"", paid:false, people:[newPerson("regulaer")]}; }
+function latestPrices(){
+  var evs = state.events.filter(function(e){ return e.ewe && e.prices; })
+    .sort(function(a,b){ return (b.createdAt||0) - (a.createdAt||0); });
+  return evs.length ? Object.assign({}, DEFAULT_PRICES, evs[0].prices) : Object.assign({}, DEFAULT_PRICES);
+}
+
+/* ===== Startseite: Liste der Spieltage ===== */
+function ticketHtml(ev){
+  var d = parseIso(ev.date), st = stats(ev);
+  var thisYear = d.getFullYear() === new Date().getFullYear();
+  var month = d.toLocaleDateString("de-DE",{month:"short"}).replace(".","");
+  var wd = d.toLocaleDateString("de-DE",{weekday:"short"}).replace(".","");
+  var status = "";
+  if (ev.ewe && st.total > 0) status = st.open > 0 ? '<span class="pill open">'+eur(st.open)+' offen</span>' : '<span class="pill ok">bezahlt</span>';
+  var meta = ev.ewe
+    ? '<span class="badge ewe">EWE Arena</span><span>'+st.persons+' '+(st.persons===1?"Karte":"Karten")+' · '+eur(st.total)+'</span>'
+    : '<span class="badge other">Andere Halle</span>';
+  if (status) meta += status;
+  return '<a class="ticket '+(ev.ewe?"ewe":"other")+'" href="#/e/'+esc(ev.id)+'">'+
+    '<div class="stub"><div class="d">'+d.getDate()+'</div><div class="m">'+esc(month)+'</div><div class="w">'+esc(wd)+(thisYear?"":" · "+d.getFullYear())+'</div></div>'+
+    '<div class="tb"><div class="tt">'+esc(ev.title || "Spieltag")+'</div><div class="tm">'+meta+'</div></div>'+
+  '</a>';
+}
+function renderList(){
+  currentId = null;
+  document.title = "Arena-Karten";
+  var today = isoToday();
+  var upcoming = state.events.filter(function(e){ return e.date >= today; })
+    .sort(function(a,b){ return a.date.localeCompare(b.date) || (a.createdAt||0)-(b.createdAt||0); });
+  var past = state.events.filter(function(e){ return e.date < today; })
+    .sort(function(a,b){ return b.date.localeCompare(a.date) || (b.createdAt||0)-(a.createdAt||0); });
+  var h = '<header class="top"><div class="wrap"><div class="kicker">Kartenplanung</div><h1>Spieltage</h1></div></header>'+
+    '<main><div class="wrap">'+
+    (storageOk ? '' : '<div class="warn-banner">Speichern ist in dieser Ansicht nicht möglich. Öffne die Seite direkt im Browser.</div>')+
+    '<button class="btn primary block big" data-act="new-event">+ Neuer Spieltag</button>';
+  if (!state.events.length){
+    h += '<div class="card empty" style="margin-top:18px"><strong>Noch keine Spieltage</strong>Leg oben den ersten Spieltag an.</div>';
+  }
+  if (upcoming.length) h += '<div class="sec-h">Anstehend</div>' + upcoming.map(ticketHtml).join("");
+  if (past.length) h += '<div class="sec-h">Vergangen</div>' + past.map(ticketHtml).join("");
+  h += '<div class="data"><div class="btns">'+
+      '<button class="btn soft small" data-act="export">Backup speichern</button>'+
+      '<button class="btn soft small" data-act="import">Backup laden</button></div>'+
+      '<p>Alles wird nur auf diesem Gerät in diesem Browser gespeichert, nicht im Internet. Speicher ab und zu ein Backup.</p></div>';
+  h += '</div></main>';
+  app.innerHTML = h;
+  window.scrollTo(0,0);
+}
+
+/* ===== Spieltag-Ansicht ===== */
+function personHtml(ev, p){
+  return '<li class="person" data-pid="'+esc(p.id)+'">'+
+    '<div class="person-top">'+
+      '<input class="pname" data-field="pname" value="'+esc(p.name)+'" placeholder="Name" autocomplete="off" enterkeyhint="next">'+
+      '<span class="price">'+eur(priceOf(ev,p.type))+'</span>'+
+      '<button class="icon-btn" data-act="del-person" aria-label="Person entfernen" title="Person entfernen">'+ICON_X+'</button>'+
+    '</div>'+
+    '<div class="chips">'+TYPES.map(function(t){
+      return '<button class="chip t-'+t.id+(p.type===t.id?" on":"")+'" data-act="set-type" data-val="'+t.id+'">'+t.label+'</button>';
+    }).join("")+'</div>'+
+  '</li>';
+}
+function groupHtml(ev, g, i){
+  var sum = groupSum(ev, g);
+  var cls = sum === 0 ? "no-cost" : (g.paid ? "is-paid" : "");
+  var foot = sum > 0
+    ? '<button class="paytoggle '+(g.paid?"ok":"open")+'" data-act="toggle-paid"><span class="dot"></span>'+(g.paid?"Bezahlt":"Noch nicht bezahlt")+'</button>'
+    : '<span class="muted">nichts zu zahlen</span>';
+  return '<section class="card group '+cls+'" data-gid="'+esc(g.id)+'">'+
+    '<div class="group-head">'+
+      '<input class="group-name" data-field="gname" value="'+esc(g.name)+'" placeholder="Gruppe '+(i+1)+' (Name optional)" autocomplete="off">'+
+      '<button class="icon-btn" data-act="del-group" aria-label="Gruppe löschen" title="Gruppe löschen">'+ICON_TRASH+'</button>'+
+    '</div>'+
+    '<ul class="people">'+g.people.map(function(p){ return personHtml(ev,p); }).join("")+'</ul>'+
+    '<button class="btn ghost small add-person" data-act="add-person">+ Person</button>'+
+    '<div class="group-foot"><div class="subtotal">Teilsumme<strong>'+eur(sum)+'</strong></div>'+foot+'</div>'+
+  '</section>';
+}
+function summaryHtml(ev){
+  var st = stats(ev);
+  return '<section class="card summary">'+
+    '<div class="total-line"><div><div class="muted">Gesamt</div><div class="big">'+eur(st.total)+'</div></div>'+
+      '<div class="muted" style="text-align:right">'+st.persons+' '+(st.persons===1?"Karte":"Karten")+'</div></div>'+
+    '<div class="counts">'+TYPES.map(function(t){
+      return '<div class="count t-'+t.id+'"><div class="n">'+(st.counts[t.id]||0)+'</div><div class="l">'+t.label+'</div></div>';
+    }).join("")+'</div>'+
+    '<div class="paid-split"><div class="p-ok"><div class="k">Bezahlt</div><div class="v">'+eur(st.paid)+'</div></div>'+
+      '<div class="p-open"><div class="k">Noch offen</div><div class="v">'+eur(st.open)+'</div></div></div>'+
+  '</section>';
+}
+function pricesHtml(ev){
+  return '<details class="card prices"><summary>Kartenpreise für diesen Spieltag</summary>'+
+    '<div class="price-grid">'+TYPES.map(function(t){
+      var v = String(priceOf(ev,t.id)).replace(".",",");
+      return '<label>'+t.label+'<div class="field"><input data-field="price" data-type="'+t.id+'" value="'+esc(v)+'" inputmode="decimal" autocomplete="off"><span>€</span></div></label>';
+    }).join("")+'</div>'+
+    '<p class="hint">Neue Spieltage übernehmen automatisch die Preise vom zuletzt angelegten EWE-Arena-Spiel.</p>'+
+  '</details>';
+}
+function renderEvent(ev, focusSel){
+  currentId = ev.id;
+  document.title = (ev.title || "Spieltag") + " · Arena-Karten";
+  var h = '<header class="top"><div class="wrap">'+
+      '<a class="back" href="#/">‹ Alle Spieltage</a>'+
+      '<input class="title-input" data-field="title" value="'+esc(ev.title)+'" placeholder="Titel, z. B. Heimspiel gegen …" autocomplete="off">'+
+      '<div class="head-row">'+
+        '<input type="date" class="date-input" data-field="date" value="'+esc(ev.date)+'" aria-label="Datum">'+
+        '<div class="seg" role="group" aria-label="Spielort">'+
+          '<button data-act="set-ewe" data-val="1" class="'+(ev.ewe?"on":"")+'">EWE Arena</button>'+
+          '<button data-act="set-ewe" data-val="0" class="'+(!ev.ewe?"on":"")+'">Andere Halle</button>'+
+        '</div>'+
+      '</div>'+
+    '</div></header><main><div class="wrap">';
+  if (!storageOk) h += '<div class="warn-banner">Speichern ist in dieser Ansicht nicht möglich. Öffne die Seite direkt im Browser.</div>';
+  if (ev.ewe){
+    h += '<div class="sec-h">Personengruppen</div>';
+    if (!ev.groups.length) h += '<div class="card empty"><strong>Noch niemand eingetragen</strong>Leg die erste Personengruppe an, z. B. Oma &amp; Opa.</div>';
+    h += ev.groups.map(function(g,i){ return groupHtml(ev,g,i); }).join("");
+    h += '<button class="btn primary block" data-act="add-group">+ Personengruppe</button>';
+    h += '<div class="sec-h">Zusammenfassung</div>' + summaryHtml(ev) + pricesHtml(ev);
+  } else {
+    h += '<div class="card note-card" style="margin-top:4px"><h2>Kein EWE-Arena-Spiel</h2>'+
+         '<p>Für diesen Spieltag werden keine Karten geplant. Wenn es doch in der EWE Arena ist, tippe oben auf „EWE Arena“.</p></div>';
+  }
+  h += '<button class="btn danger-link" data-act="delete-event">Spieltag löschen</button></div></main>';
+  if (ev.ewe){
+    var st = stats(ev);
+    h += '<div class="totalbar"><div class="wrap">'+
+      '<div><div class="tl">Gesamt · '+st.persons+' '+(st.persons===1?"Karte":"Karten")+'</div><div class="tv">'+eur(st.total)+'</div></div>'+
+      (st.total > 0 ? (st.open > 0 ? '<span class="pill open">'+eur(st.open)+' offen</span>' : '<span class="pill ok">alles bezahlt</span>') : '')+
+    '</div></div>';
+  }
+  var y = window.scrollY;
+  app.innerHTML = h;
+  window.scrollTo(0, y);
+  if (focusSel){ var el = app.querySelector(focusSel); if (el){ el.focus({preventScroll:false}); } }
+}
+
+/* ===== Neuer Spieltag ===== */
+function openNewEvent(){
+  var prev = state.events.filter(function(e){ return e.ewe && e.groups.some(function(g){ return g.people.length; }); })
+    .sort(function(a,b){ return b.date.localeCompare(a.date); });
+  var wrap = document.createElement("div");
+  wrap.className = "modal-back";
+  wrap.innerHTML = '<div class="modal" role="dialog" aria-modal="true" aria-labelledby="nmH">'+
+    '<h2 id="nmH">Neuer Spieltag</h2>'+
+    '<label>Titel<input id="nmTitle" placeholder="z. B. Heimspiel gegen …" autocomplete="off"></label>'+
+    '<label>Datum<input id="nmDate" type="date" value="'+isoToday()+'"></label>'+
+    '<div class="q">Ist das ein EWE-Arena-Spiel?</div>'+
+    '<div class="choice"><button type="button" data-ewe="1">Ja<small>EWE Arena</small></button><button type="button" data-ewe="0">Nein<small>andere Halle</small></button></div>'+
+    (prev.length ? '<label id="nmCopyWrap" hidden>Personen übernehmen<select id="nmCopy"><option value="">Nein, leer starten</option>'+
+      prev.map(function(e){ return '<option value="'+esc(e.id)+'">von „'+esc(e.title||"Spieltag")+'“ ('+parseIso(e.date).toLocaleDateString("de-DE")+')</option>'; }).join("")+
+      '</select></label>' : '')+
+    '<div class="actions"><button class="btn ghost" data-close>Abbrechen</button><button class="btn primary" id="nmCreate" disabled>Anlegen</button></div>'+
+  '</div>';
+  document.body.appendChild(wrap);
+  var ewe = null;
+  var close = function(){ wrap.remove(); };
+  wrap.addEventListener("click", function(e){
+    if (e.target === wrap || e.target.closest("[data-close]")) return close();
+    var b = e.target.closest("[data-ewe]");
+    if (b){
+      ewe = b.getAttribute("data-ewe") === "1";
+      wrap.querySelectorAll("[data-ewe]").forEach(function(x){ x.classList.toggle("on", x === b); });
+      var cw = wrap.querySelector("#nmCopyWrap"); if (cw) cw.hidden = !ewe;
+      wrap.querySelector("#nmCreate").disabled = false;
+    }
+    if (e.target.closest("#nmCreate")){
+      var date = wrap.querySelector("#nmDate").value || isoToday();
+      var title = wrap.querySelector("#nmTitle").value.trim();
+      var ev = {id:uid(), title:title || ("Spieltag am " + parseIso(date).toLocaleDateString("de-DE")),
+        date:date, ewe:!!ewe, prices:latestPrices(), groups:[], createdAt:Date.now()};
+      var copySel = wrap.querySelector("#nmCopy");
+      if (ewe && copySel && copySel.value){
+        var src = findEvent(copySel.value);
+        if (src) ev.groups = src.groups.map(function(g){
+          return {id:uid(), name:g.name, paid:false, people:g.people.map(function(p){ return {id:uid(), name:p.name, type:p.type}; })};
+        });
+      }
+      state.events.push(ev); save(); close();
+      location.hash = "#/e/" + ev.id;
+    }
+  });
+  setTimeout(function(){ var t = wrap.querySelector("#nmTitle"); if (t) t.focus(); }, 50);
+}
+
+/* ===== Klicks ===== */
+app.addEventListener("click", function(e){
+  var b = e.target.closest("[data-act]"); if (!b) return;
+  var act = b.getAttribute("data-act");
+  if (act === "new-event") return openNewEvent();
+  if (act === "export") return exportData();
+  if (act === "import") return document.getElementById("importFile").click();
+  var ev = findEvent(currentId); if (!ev) return;
+  var gEl = b.closest("[data-gid]"), pEl = b.closest("[data-pid]");
+  var g = gEl ? ev.groups.find(function(x){ return x.id === gEl.getAttribute("data-gid"); }) : null;
+  var p = (g && pEl) ? g.people.find(function(x){ return x.id === pEl.getAttribute("data-pid"); }) : null;
+  switch (act){
+    case "set-ewe":
+      ev.ewe = b.getAttribute("data-val") === "1"; save(); renderEvent(ev); break;
+    case "add-group":
+      var ng = newGroup(); ev.groups.push(ng); save(true);
+      renderEvent(ev, '[data-gid="'+ng.id+'"] .pname'); break;
+    case "del-group":
+      if (!g) return;
+      var named = g.people.filter(function(x){ return x.name.trim(); }).map(function(x){ return x.name.trim(); });
+      if (named.length && !confirm("Gruppe mit " + named.join(", ") + " löschen?")) return;
+      ev.groups = ev.groups.filter(function(x){ return x !== g; }); save(); renderEvent(ev); break;
+    case "add-person":
+      if (!g) return;
+      var last = g.people[g.people.length-1];
+      var np = newPerson(last ? last.type : "regulaer"); g.people.push(np); save(true);
+      renderEvent(ev, '[data-pid="'+np.id+'"] .pname'); break;
+    case "del-person":
+      if (!g || !p) return;
+      g.people = g.people.filter(function(x){ return x !== p; }); save(); renderEvent(ev); break;
+    case "set-type":
+      if (!p) return;
+      p.type = b.getAttribute("data-val"); save(); renderEvent(ev); break;
+    case "toggle-paid":
+      if (!g) return;
+      g.paid = !g.paid; save(); renderEvent(ev); break;
+    case "delete-event":
+      if (!confirm("„" + (ev.title || "Spieltag") + "“ wirklich löschen? Das lässt sich nicht rückgängig machen.")) return;
+      state.events = state.events.filter(function(x){ return x !== ev; }); save();
+      location.hash = "#/"; break;
+  }
+});
+
+/* ===== Eingaben ===== */
+function ctx(el){
+  var ev = findEvent(currentId); if (!ev) return {};
+  var gEl = el.closest("[data-gid]"), pEl = el.closest("[data-pid]");
+  var g = gEl ? ev.groups.find(function(x){ return x.id === gEl.getAttribute("data-gid"); }) : null;
+  var p = (g && pEl) ? g.people.find(function(x){ return x.id === pEl.getAttribute("data-pid"); }) : null;
+  return {ev:ev, g:g, p:p};
+}
+app.addEventListener("input", function(e){
+  var el = e.target, f = el.getAttribute && el.getAttribute("data-field"); if (!f) return;
+  var c = ctx(el); if (!c.ev) return;
+  if (f === "title"){ c.ev.title = el.value; document.title = (el.value || "Spieltag") + " · Arena-Karten"; saveSoon(); }
+  else if (f === "gname" && c.g){ c.g.name = el.value; saveSoon(); }
+  else if (f === "pname" && c.p){ c.p.name = el.value; saveSoon(); }
+});
+app.addEventListener("change", function(e){
+  var el = e.target, f = el.getAttribute && el.getAttribute("data-field"); if (!f) return;
+  var c = ctx(el); if (!c.ev) return;
+  if (f === "date"){ if (el.value){ c.ev.date = el.value; save(); } else { el.value = c.ev.date; } }
+  else if (f === "price"){
+    var n = Number(String(el.value).replace(/\s|€/g,"").replace(",", "."));
+    if (isFinite(n) && n >= 0 && el.value.trim() !== ""){ c.ev.prices[el.getAttribute("data-type")] = Math.round(n*100)/100; save(); }
+    var open = !!el.closest("details") && el.closest("details").open;
+    renderEvent(c.ev);
+    if (open){ var d = app.querySelector("details.prices"); if (d) d.open = true; }
+  }
+  else if (f === "title" || f === "gname" || f === "pname"){ clearTimeout(saveTimer); save(); }
+});
+app.addEventListener("keydown", function(e){
+  if (e.key !== "Enter") return;
+  var el = e.target, f = el.getAttribute && el.getAttribute("data-field"); if (!f) return;
+  e.preventDefault();
+  if (f === "pname"){
+    var c = ctx(el); if (!c.g || !c.p) return;
+    var idx = c.g.people.indexOf(c.p);
+    if (idx < c.g.people.length - 1){
+      var nx = app.querySelector('[data-pid="'+c.g.people[idx+1].id+'"] .pname'); if (nx) nx.focus();
+    } else {
+      clearTimeout(saveTimer);
+      var np = newPerson(c.p.type); c.g.people.push(np); save(true);
+      renderEvent(c.ev, '[data-pid="'+np.id+'"] .pname');
+    }
+  } else { el.blur(); }
+});
+
+/* ===== Backup ===== */
+function exportData(){
+  var blob = new Blob([JSON.stringify(state, null, 2)], {type:"application/json"});
+  var a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "arena-karten-backup-" + isoToday() + ".json";
+  document.body.appendChild(a); a.click();
+  setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+document.getElementById("importFile").addEventListener("change", function(e){
+  var file = e.target.files && e.target.files[0]; if (!file) return;
+  var r = new FileReader();
+  r.onload = function(){
+    try {
+      var d = JSON.parse(r.result);
+      if (!d || !Array.isArray(d.events)) throw new Error("format");
+      d.events.forEach(function(ev){
+        ev.groups = Array.isArray(ev.groups) ? ev.groups : [];
+        ev.prices = Object.assign({}, DEFAULT_PRICES, ev.prices || {});
+        ev.groups.forEach(function(g){ g.people = Array.isArray(g.people) ? g.people : []; });
+      });
+      if (!confirm("Backup mit " + d.events.length + " Spieltag(en) laden? Die aktuellen Daten auf diesem Gerät werden ersetzt.")) return;
+      state = d; save(); route();
+    } catch(err){ alert("Diese Datei ist kein gültiges Backup."); }
+    finally { e.target.value = ""; }
+  };
+  r.readAsText(file);
+});
+
+/* ===== Navigation ===== */
+function route(){
+  var m = location.hash.match(/^#\/e\/(.+)$/);
+  if (m){
+    var ev = findEvent(decodeURIComponent(m[1]));
+    if (ev){ renderEvent(ev); window.scrollTo(0,0); return; }
+  }
+  renderList();
+}
+window.addEventListener("hashchange", route);
+route();
+})();
+</script>
+</body>
+</html>
