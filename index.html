@@ -191,6 +191,34 @@ details.prices[open] summary::after{transform:rotate(90deg)}
   background:var(--ok-bg);color:var(--ok);padding:5px 12px;border-radius:999px;font-size:14px;font-weight:700;transition:.25s;z-index:60;pointer-events:none}
 .toast.show{opacity:1;transform:translateY(0)}
 .warn-banner{background:var(--warn-bg);color:var(--warn);font-size:14px;font-weight:600;padding:10px 14px;border-radius:12px;margin-bottom:14px}
+
+/* ---------- Online-Speicher ---------- */
+.status{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;padding:4px 10px;border-radius:999px;background:var(--head-soft);color:rgba(255,255,255,.85)}
+.status::before{content:"";width:8px;height:8px;border-radius:50%;background:#9a9993}
+.status.online::before{background:#4ade80}
+.status.offline::before,.status.connecting::before{background:#fbbf24}
+.status.error::before{background:#f87171}
+.head-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.cloud-card h2{margin:0 0 4px;font-size:17px}
+.cloud-card p{margin:0 0 12px;color:var(--muted);font-size:14.5px}
+.cloud-card .btns{display:flex;gap:8px;flex-wrap:wrap}
+.err-banner{background:#fde2e2;color:#9b1c1c;font-size:14px;font-weight:600;padding:10px 14px;border-radius:12px;margin-bottom:14px}
+@media (prefers-color-scheme: dark){.err-banner{background:#3b1414;color:#fca5a5}}
+.err-banner button{margin-top:8px}
+.modal p{margin:6px 0 0;color:var(--muted);font-size:14.5px}
+.modal textarea{display:block;width:100%;margin-top:6px;padding:12px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg);
+  font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ink);min-height:150px;resize:vertical}
+.modal textarea:focus{outline:none;border-color:var(--accent)}
+.steps{margin:14px 0 0;padding:0;list-style:none;counter-reset:s}
+.steps li{counter-increment:s;position:relative;padding:0 0 12px 34px;font-size:14.5px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:24px;height:24px;border-radius:50%;background:var(--accent);color:#fff;
+  font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center}
+.steps b{font-weight:750}
+.code{position:relative;margin-top:8px}
+.code pre{margin:0;background:var(--bg);border-radius:10px;padding:10px 12px;font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;overflow:auto;white-space:pre}
+.code button{position:absolute;top:6px;right:6px}
+.form-err{color:var(--danger);font-weight:600;font-size:14px;margin-top:8px;min-height:1em}
+.share-link{display:block;width:100%;margin-top:10px;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg);font-size:16px;color:var(--muted)}
 </style>
 </head>
 <body>
@@ -202,8 +230,22 @@ details.prices[open] summary::after{transform:rotate(90deg)}
 (function(){
 "use strict";
 
+/* ===== Firebase (diese Angaben sind nicht geheim, geschützt wird über den Familien-Code im Link) ===== */
+var FIREBASE_CONFIG = {
+  apiKey: "AIzaSyBVZnWU2vrOLC_cfhsg6t6WbCY3_g0gEYQ",
+  authDomain: "ewe-arena.firebaseapp.com",
+  projectId: "ewe-arena",
+  storageBucket: "ewe-arena.firebasestorage.app",
+  messagingSenderId: "373076809427",
+  appId: "1:373076809427:web:a0323f426c3a48c3182626"
+};
+var SDK = "https://www.gstatic.com/firebasejs/13.5.1/";
+
 /* ===== Einstellungen ===== */
-var KEY = "arenaKarten.v1";
+var KEY = "arenaKarten.v1";              // Zwischenspeicher auf dem Gerät
+var CODE_KEY = "arenaKarten.code";       // Familien-Code dieses Geräts
+var MIGRATE_KEY = "arenaKarten.uebernehmen";
+var BACKUP_KEY = "arenaKarten.v1.vorher";
 var TYPES = [
   {id:"regulaer",   label:"Regulär"},
   {id:"ermaessigt", label:"Ermäßigt"},
@@ -218,6 +260,12 @@ var currentId = null;
 
 /* ===== Hilfsfunktionen ===== */
 function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,8); }
+function newCode(){
+  var a = "abcdefghijkmnpqrstuvwxyz23456789", out = "", r = new Uint8Array(32);
+  (window.crypto || window.msCrypto).getRandomValues(r);
+  for (var i=0;i<r.length;i++) out += a[r[i] % a.length];
+  return out;
+}
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){
   return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]; }); }
 var eurFmt = new Intl.NumberFormat("de-DE",{style:"currency",currency:"EUR"});
@@ -225,36 +273,265 @@ function eur(n){ return eurFmt.format(n || 0); }
 function pad(n){ return String(n).padStart(2,"0"); }
 function isoToday(){ var d = new Date(); return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate()); }
 function parseIso(s){ var p = String(s||"").split("-").map(Number); return new Date(p[0], (p[1]||1)-1, p[2]||1); }
-function fmtDateLong(s){ return parseIso(s).toLocaleDateString("de-DE",{weekday:"long",day:"numeric",month:"long",year:"numeric"}); }
-function typeLabel(id){ for (var i=0;i<TYPES.length;i++) if (TYPES[i].id===id) return TYPES[i].label; return id; }
+function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
+function lsSet(k,v){ try { localStorage.setItem(k,v); return true; } catch(e){ return false; } }
+function lsDel(k){ try { localStorage.removeItem(k); } catch(e){} }
 var ICON_TRASH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>';
 var ICON_X = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 
-/* ===== Speichern ===== */
+/* ===== Daten ===== */
+function normalize(ev){
+  ev.title = ev.title || ""; ev.date = ev.date || isoToday(); ev.ewe = !!ev.ewe;
+  ev.prices = Object.assign({}, DEFAULT_PRICES, ev.prices || {});
+  ev.groups = Array.isArray(ev.groups) ? ev.groups : [];
+  ev.groups.forEach(function(g){
+    g.id = g.id || uid(); g.name = g.name || ""; g.paid = !!g.paid;
+    g.people = Array.isArray(g.people) ? g.people : [];
+    g.people.forEach(function(p){ p.id = p.id || uid(); p.name = p.name || ""; p.type = p.type || "regulaer"; });
+  });
+  ev.createdAt = ev.createdAt || Date.now();
+  return ev;
+}
 function load(){
   try {
     var raw = localStorage.getItem(KEY);
-    if (raw){ var d = JSON.parse(raw); if (d && Array.isArray(d.events)) return d; }
+    if (raw){ var d = JSON.parse(raw); if (d && Array.isArray(d.events)){ d.events.forEach(normalize); return d; } }
   } catch(e){ storageOk = false; }
   return {version:1, events:[]};
 }
 var state = load();
+var familyCode = lsGet(CODE_KEY);
+var migrateCandidates = null;
+try { migrateCandidates = JSON.parse(lsGet(MIGRATE_KEY) || "null"); } catch(e){}
+
+/* ===== Speichern ===== */
+var timers = {};      // verzögertes Speichern je Spieltag
+var queue = {};       // Änderungen, bevor die Online-Verbindung steht
 var persistAsked = false;
-function save(silent){
-  try {
-    localStorage.setItem(KEY, JSON.stringify(state));
-    storageOk = true;
-    if (!silent) toast("Gespeichert");
-    if (!persistAsked && navigator.storage && navigator.storage.persist){ persistAsked = true; navigator.storage.persist().catch(function(){}); }
-  } catch(e){ storageOk = false; }
+function cacheLocal(){
+  storageOk = lsSet(KEY, JSON.stringify(state));
+  if (storageOk && !persistAsked && navigator.storage && navigator.storage.persist){ persistAsked = true; navigator.storage.persist().catch(function(){}); }
 }
-var saveTimer = null;
-function saveSoon(){ clearTimeout(saveTimer); saveTimer = setTimeout(function(){ save(); }, 600); }
+var pendingEdits = {};   // getippte Texte, die noch nicht gespeichert sind: {spieltagId: {feldpfad: wert}}
+/* Änderung speichern: patch = nur die geänderten Felder, ohne patch = ganzer Spieltag */
+function commit(ev, patch, silent){
+  ev.updatedAt = Date.now();
+  cacheLocal();
+  if (familyCode){
+    if (patch){ patch.updatedAt = ev.updatedAt; cloudPatch(ev, patch); }
+    else cloudSet(ev);
+  }
+  if (!silent) toast("Gespeichert");
+}
+function edit(ev, path, value){
+  (pendingEdits[ev.id] = pendingEdits[ev.id] || {})[path] = value;
+  cacheLocal();
+  clearTimeout(timers[ev.id]);
+  var id = ev.id;
+  timers[id] = setTimeout(function(){ flushEdits(id); }, 700);
+}
+function flushEdits(id){
+  clearTimeout(timers[id]); delete timers[id];
+  var patch = pendingEdits[id]; delete pendingEdits[id];
+  var ev = findEvent(id);
+  if (ev && patch) commit(ev, patch);
+}
+function applyEdit(ev, path, value){
+  var s = path.split(".");
+  if (s[0] === "title"){ ev.title = value; return; }
+  if (s[0] !== "groups") return;
+  var g = ev.groups.find(function(x){ return x.id === s[1]; }); if (!g) return;
+  if (s[2] === "name") g.name = value;
+  else if (s[2] === "people"){ var p = g.people.find(function(x){ return x.id === s[3]; }); if (p && s[4] === "name") p.name = value; }
+}
+function removeEvent(ev){
+  clearTimeout(timers[ev.id]); delete timers[ev.id]; delete pendingEdits[ev.id];
+  state.events = state.events.filter(function(x){ return x !== ev; });
+  cacheLocal();
+  if (familyCode) cloudDelete(ev.id);
+}
+function flushAll(){ Object.keys(pendingEdits).forEach(flushEdits); }
+document.addEventListener("visibilitychange", function(){ if (document.visibilityState === "hidden") flushAll(); });
+window.addEventListener("pagehide", flushAll);
+
 var toastTimer = null;
 function toast(msg){
   var t = document.getElementById("toast"); t.textContent = msg; t.classList.add("show");
   clearTimeout(toastTimer); toastTimer = setTimeout(function(){ t.classList.remove("show"); }, 1100);
 }
+
+/* ===== Online-Speicher (Firestore) ===== */
+var fb = null, unsub = null, loading = null;
+var DELETE = {loeschen:true};   // Platzhalter für „Feld entfernen“
+var sent = {}, deleted = {};   // eigene Änderungen, die noch nicht zurückgemeldet wurden
+var status = familyCode ? "connecting" : "local", statusMsg = "";
+var STATUS_TEXT = {local:"Nur auf diesem Gerät", connecting:"Verbinde …", online:"Online · gemeinsam", offline:"Offline · wird nachgeholt", error:"Verbindungsfehler"};
+
+function personDoc(p, i){ return {name:p.name || "", type:p.type, pos:(p.pos != null ? p.pos : i)}; }
+function groupDoc(g, i){
+  var people = {}; g.people.forEach(function(p, j){ people[p.id] = personDoc(p, j); });
+  return {name:g.name || "", paid:!!g.paid, pos:(g.pos != null ? g.pos : i), people:people};
+}
+function eventData(ev){
+  var groups = {}; ev.groups.forEach(function(g, i){ groups[g.id] = groupDoc(g, i); });
+  return {
+    title: ev.title || "", date: ev.date, ewe: !!ev.ewe,
+    prices: {regulaer:Number(ev.prices.regulaer)||0, ermaessigt:Number(ev.prices.ermaessigt)||0,
+             rabattiert:Number(ev.prices.rabattiert)||0, dauerkarte:Number(ev.prices.dauerkarte)||0},
+    groups: groups,
+    createdAt: ev.createdAt || Date.now(), updatedAt: ev.updatedAt || Date.now()
+  };
+}
+function byPos(a, b){ return ((a.pos||0) - (b.pos||0)) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0); }
+function isMap(o){ return o && typeof o === "object" && !Array.isArray(o); }
+function fromDoc(id, d){
+  var gs = isMap(d.groups) ? d.groups : {};
+  var groups = Object.keys(gs).map(function(gid){
+    var g = gs[gid] || {}, ps = isMap(g.people) ? g.people : {};
+    var people = Object.keys(ps).map(function(pid){
+      var p = ps[pid] || {}; return {id:pid, name:p.name || "", type:p.type || "regulaer", pos:Number(p.pos) || 0};
+    }).sort(byPos);
+    return {id:gid, name:g.name || "", paid:!!g.paid, pos:Number(g.pos) || 0, people:people};
+  }).sort(byPos);
+  return normalize({id:id, title:d.title, date:d.date, ewe:d.ewe, prices:d.prices, groups:groups, createdAt:d.createdAt, updatedAt:d.updatedAt});
+}
+function docRef(id){ return fb.doc(fb.db, "familien", familyCode, "spieltage", id); }
+function cloudSet(ev){
+  delete deleted[ev.id];
+  if (!fb){ queue[ev.id] = "set"; return; }
+  sent[ev.id] = 1;
+  fb.setDoc(docRef(ev.id), eventData(ev)).catch(onWriteError);
+}
+function cloudPatch(ev, patch){
+  if (!fb || queue[ev.id] === "set"){ queue[ev.id] = "set"; return; }
+  var out = {};
+  Object.keys(patch).forEach(function(k){ out[k] = patch[k] === DELETE ? fb.F.deleteField() : patch[k]; });
+  fb.F.updateDoc(docRef(ev.id), out).catch(onWriteError);
+}
+function onWriteError(err){ if (err && err.code === "not-found") return; onCloudError(err); }
+function cloudDelete(id){
+  deleted[id] = 1; delete sent[id];
+  if (!fb){ queue[id] = "delete"; return; }
+  fb.deleteDoc(docRef(id)).catch(onWriteError);
+}
+function onCloudError(err){
+  status = "error";
+  statusMsg = (err && err.code === "permission-denied")
+    ? "Firebase lässt den Zugriff nicht zu. Sind die Regeln in Firebase veröffentlicht?"
+    : "Die Online-Liste ist gerade nicht erreichbar" + (err && err.code ? " (" + err.code + ")" : "") + ".";
+  requestRender(true);
+}
+function connectCloud(){
+  if (!familyCode) return;
+  status = "connecting"; statusMsg = ""; refreshStatus();
+  if (fb){ subscribe(); return; }
+  if (loading) return;
+  loading = Promise.all([import(SDK + "firebase-app.js"), import(SDK + "firebase-firestore.js")]).then(function(m){
+    var A = m[0], F = m[1];
+    var fapp = A.getApps().length ? A.getApps()[0] : A.initializeApp(FIREBASE_CONFIG);
+    var db;
+    try { db = F.initializeFirestore(fapp, {localCache: F.persistentLocalCache({tabManager: F.persistentMultipleTabManager()})}); }
+    catch(e){ db = F.getFirestore(fapp); }
+    fb = {db:db, F:F, doc:F.doc, setDoc:F.setDoc, deleteDoc:F.deleteDoc};
+    subscribe();
+  }).catch(function(){
+    loading = null;
+    status = "error"; statusMsg = "Der Online-Speicher konnte nicht geladen werden. Prüf deine Internetverbindung.";
+    requestRender(true);
+  });
+}
+function subscribe(){
+  if (unsub){ unsub(); unsub = null; }
+  var F = fb.F;
+  unsub = F.onSnapshot(F.collection(fb.db, "familien", familyCode, "spieltage"), {includeMetadataChanges:true}, onRemote, onCloudError);
+  Object.keys(queue).forEach(function(id){
+    var op = queue[id]; delete queue[id];
+    if (op === "delete") cloudDelete(id); else { var ev = findEvent(id); if (ev) cloudSet(ev); }
+  });
+}
+function onRemote(snap){
+  var remote = [];
+  var seen = {};
+  snap.forEach(function(d){ seen[d.id] = 1; if (deleted[d.id]) return; remote.push(fromDoc(d.id, d.data())); });
+  Object.keys(sent).forEach(function(id){ if (seen[id]) delete sent[id]; });
+  Object.keys(deleted).forEach(function(id){ if (!seen[id]) delete deleted[id]; });
+  var local = {}; state.events.forEach(function(e){ local[e.id] = e; });
+  var next = remote.map(function(r){
+    if (queue[r.id] === "set" && local[r.id]) return local[r.id];
+    var pe = pendingEdits[r.id];                       // eigene, noch nicht gespeicherte Tipp-Änderungen obendrauf
+    if (pe) Object.keys(pe).forEach(function(k){ applyEdit(r, k, pe[k]); });
+    return r;
+  });
+  Object.keys(local).forEach(function(id){
+    if ((queue[id] === "set" || sent[id]) && !seen[id]) next.push(local[id]);
+  });
+  state.events = next;
+  cacheLocal();
+  status = snap.metadata.fromCache ? "offline" : "online"; statusMsg = "";
+  if (!snap.metadata.fromCache && migrateCandidates) runMigration(remote);
+  requestRender();
+}
+function runMigration(remote){
+  var ids = {}; remote.forEach(function(r){ ids[r.id] = 1; });
+  var extra = migrateCandidates.filter(function(e){ return !ids[e.id]; });
+  migrateCandidates = null; lsDel(MIGRATE_KEY);
+  extra.forEach(function(e){ normalize(e); state.events.push(e); cloudSet(e); });
+  if (extra.length){ cacheLocal(); toast(extra.length + " Spieltag(e) übernommen"); }
+}
+function createFamily(){
+  familyCode = newCode(); lsSet(CODE_KEY, familyCode);
+  state.events.forEach(function(e){ queue[e.id] = "set"; });   // neue Liste ist leer: alles hochladen
+  connectCloud(); renderList(); openShare(true);
+}
+function joinFamily(code){
+  history.replaceState(null, "", location.pathname + location.search + "#/");
+  if (code === familyCode){ route(); return; }
+  if (familyCode && !confirm("Dieses Gerät ist schon mit einer anderen gemeinsamen Liste verbunden. Zur Liste aus dem Link wechseln?")){ route(); return; }
+  var had = state.events.length && !familyCode;
+  if (had && confirm("Auf diesem Gerät sind schon " + state.events.length + " Spieltag(e) gespeichert. Sollen die in die gemeinsame Liste übernommen werden?")){
+    migrateCandidates = state.events.slice(); lsSet(MIGRATE_KEY, JSON.stringify(migrateCandidates));
+  } else if (state.events.length){
+    lsSet(BACKUP_KEY, JSON.stringify(state));
+  }
+  state.events = []; cacheLocal();
+  familyCode = code; lsSet(CODE_KEY, code);
+  connectCloud(); renderList();
+  toast("Mit gemeinsamer Liste verbunden");
+}
+function leaveFamily(){
+  if (!confirm("Dieses Gerät von der gemeinsamen Liste trennen? Online bleibt alles erhalten, und mit dem Link kannst du dich jederzeit wieder verbinden.")) return;
+  flushAll();
+  if (unsub){ unsub(); unsub = null; }
+  lsSet(BACKUP_KEY, JSON.stringify(state));
+  familyCode = null; lsDel(CODE_KEY);
+  state.events = []; cacheLocal();
+  status = "local"; statusMsg = ""; renderList();
+}
+function shareLink(){ return location.origin + location.pathname + "#k=" + familyCode; }
+
+function statusHtml(){ return '<span class="status ' + status + '">' + STATUS_TEXT[status] + '</span>'; }
+function refreshStatus(){
+  app.querySelectorAll(".status").forEach(function(el){ el.className = "status " + status; el.textContent = STATUS_TEXT[status]; });
+}
+function bannerHtml(){
+  var h = "";
+  if (!storageOk) h += '<div class="warn-banner">Speichern ist in dieser Ansicht nicht möglich. Öffne die Seite direkt im Browser.</div>';
+  if (status === "error" && statusMsg) h += '<div class="err-banner">' + esc(statusMsg) + '<br><button class="btn soft small" data-act="retry">Erneut versuchen</button></div>';
+  return h;
+}
+
+/* ===== Neu zeichnen, ohne beim Tippen zu stören ===== */
+var renderPending = false, pointerIsDown = false;
+function typing(){ var a = document.activeElement; return a && app.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName); }
+function requestRender(force){
+  if (!force && (typing() || pointerIsDown || document.querySelector(".modal-back"))){ renderPending = true; refreshStatus(); return; }
+  renderPending = false; route(true);
+}
+function renderIfPending(){ if (renderPending) requestRender(); }
+app.addEventListener("focusout", function(){ setTimeout(renderIfPending, 0); });
+document.addEventListener("pointerdown", function(){ pointerIsDown = true; }, true);
+document.addEventListener("pointerup", function(){ pointerIsDown = false; setTimeout(renderIfPending, 60); }, true);
+document.addEventListener("pointercancel", function(){ pointerIsDown = false; }, true);
 
 /* ===== Rechnen ===== */
 function priceOf(ev, type){ var v = Number(ev.prices && ev.prices[type]); return isFinite(v) ? v : 0; }
@@ -268,8 +545,10 @@ function stats(ev){
   return {counts:c, total:total, paid:paid, open:total-paid, persons:persons};
 }
 function findEvent(id){ for (var i=0;i<state.events.length;i++) if (state.events[i].id===id) return state.events[i]; return null; }
-function newPerson(type){ return {id:uid(), name:"", type:type||"regulaer"}; }
-function newGroup(){ return {id:uid(), name:"", paid:false, people:[newPerson("regulaer")]}; }
+function newPerson(type){ return {id:uid(), name:"", type:type||"regulaer", pos:Date.now()}; }
+function newGroup(){ return {id:uid(), name:"", paid:false, pos:Date.now(), people:[newPerson("regulaer")]}; }
+function gPath(g){ return "groups." + g.id; }
+function pPath(g, p){ return "groups." + g.id + ".people." + p.id; }
 function latestPrices(){
   var evs = state.events.filter(function(e){ return e.ewe && e.prices; })
     .sort(function(a,b){ return (b.createdAt||0) - (a.createdAt||0); });
@@ -293,7 +572,19 @@ function ticketHtml(ev){
     '<div class="tb"><div class="tt">'+esc(ev.title || "Spieltag")+'</div><div class="tm">'+meta+'</div></div>'+
   '</a>';
 }
-function renderList(){
+function cloudCardHtml(){
+  if (!familyCode){
+    return '<div class="card cloud-card"><h2>Gemeinsam nutzen</h2>'+
+      '<p>Gerade wird nur auf diesem Gerät gespeichert. Leg eine gemeinsame Liste an und schick den Link an deine Familie, dann sehen alle dieselben Spieltage, auf jedem Handy.</p>'+
+      '<div class="btns"><button class="btn primary small" data-act="create-family">Gemeinsame Liste anlegen</button></div>'+
+      '<p style="margin:10px 0 0;font-size:13px">Du hast einen Link bekommen? Dann öffne einfach den Link.</p></div>';
+  }
+  return '<div class="card cloud-card"><h2>Gemeinsame Liste</h2>'+
+    '<p>Alle, die euren Link geöffnet haben, sehen und bearbeiten dieselben Spieltage.</p>'+
+    '<div class="btns"><button class="btn soft small" data-act="share">Link teilen</button>'+
+    '<button class="btn soft small" data-act="leave">Dieses Gerät trennen</button></div></div>';
+}
+function renderList(keepScroll){
   currentId = null;
   document.title = "Arena-Karten";
   var today = isoToday();
@@ -301,22 +592,27 @@ function renderList(){
     .sort(function(a,b){ return a.date.localeCompare(b.date) || (a.createdAt||0)-(b.createdAt||0); });
   var past = state.events.filter(function(e){ return e.date < today; })
     .sort(function(a,b){ return b.date.localeCompare(a.date) || (b.createdAt||0)-(a.createdAt||0); });
-  var h = '<header class="top"><div class="wrap"><div class="kicker">Kartenplanung</div><h1>Spieltage</h1></div></header>'+
-    '<main><div class="wrap">'+
-    (storageOk ? '' : '<div class="warn-banner">Speichern ist in dieser Ansicht nicht möglich. Öffne die Seite direkt im Browser.</div>')+
+  var h = '<header class="top"><div class="wrap"><div class="head-top"><div class="kicker">Kartenplanung</div>'+statusHtml()+'</div><h1>Spieltage</h1></div></header>'+
+    '<main><div class="wrap">' + bannerHtml() +
+    (familyCode ? '' : cloudCardHtml()) +
     '<button class="btn primary block big" data-act="new-event">+ Neuer Spieltag</button>';
   if (!state.events.length){
-    h += '<div class="card empty" style="margin-top:18px"><strong>Noch keine Spieltage</strong>Leg oben den ersten Spieltag an.</div>';
+    h += '<div class="card empty" style="margin-top:18px">' + (status === "connecting"
+      ? '<strong>Lade Spieltage …</strong>'
+      : '<strong>Noch keine Spieltage</strong>Leg oben den ersten Spieltag an.') + '</div>';
   }
   if (upcoming.length) h += '<div class="sec-h">Anstehend</div>' + upcoming.map(ticketHtml).join("");
   if (past.length) h += '<div class="sec-h">Vergangen</div>' + past.map(ticketHtml).join("");
-  h += '<div class="data"><div class="btns">'+
-      '<button class="btn soft small" data-act="export">Backup speichern</button>'+
+  h += '<div class="data">' + (familyCode ? cloudCardHtml() : '') +
+      '<div class="btns"><button class="btn soft small" data-act="export">Backup speichern</button>'+
       '<button class="btn soft small" data-act="import">Backup laden</button></div>'+
-      '<p>Alles wird nur auf diesem Gerät in diesem Browser gespeichert, nicht im Internet. Speicher ab und zu ein Backup.</p></div>';
+      '<p>' + (familyCode
+        ? 'Die Spieltage liegen online in eurer gemeinsamen Liste und zusätzlich auf diesem Gerät, damit es auch ohne Netz geht.'
+        : 'Alles wird nur auf diesem Gerät in diesem Browser gespeichert.') + '</p></div>';
   h += '</div></main>';
+  var y = window.scrollY;
   app.innerHTML = h;
-  window.scrollTo(0,0);
+  window.scrollTo(0, keepScroll ? y : 0);
 }
 
 /* ===== Spieltag-Ansicht ===== */
@@ -369,11 +665,12 @@ function pricesHtml(ev){
     '<p class="hint">Neue Spieltage übernehmen automatisch die Preise vom zuletzt angelegten EWE-Arena-Spiel.</p>'+
   '</details>';
 }
-function renderEvent(ev, focusSel){
+function renderEvent(ev, focusSel, keepScroll){
   currentId = ev.id;
   document.title = (ev.title || "Spieltag") + " · Arena-Karten";
+  var openPrices = !!app.querySelector("details.prices[open]");
   var h = '<header class="top"><div class="wrap">'+
-      '<a class="back" href="#/">‹ Alle Spieltage</a>'+
+      '<div class="head-top"><a class="back" href="#/">‹ Alle Spieltage</a>'+statusHtml()+'</div>'+
       '<input class="title-input" data-field="title" value="'+esc(ev.title)+'" placeholder="Titel, z. B. Heimspiel gegen …" autocomplete="off">'+
       '<div class="head-row">'+
         '<input type="date" class="date-input" data-field="date" value="'+esc(ev.date)+'" aria-label="Datum">'+
@@ -382,8 +679,7 @@ function renderEvent(ev, focusSel){
           '<button data-act="set-ewe" data-val="0" class="'+(!ev.ewe?"on":"")+'">Andere Halle</button>'+
         '</div>'+
       '</div>'+
-    '</div></header><main><div class="wrap">';
-  if (!storageOk) h += '<div class="warn-banner">Speichern ist in dieser Ansicht nicht möglich. Öffne die Seite direkt im Browser.</div>';
+    '</div></header><main><div class="wrap">' + bannerHtml();
   if (ev.ewe){
     h += '<div class="sec-h">Personengruppen</div>';
     if (!ev.groups.length) h += '<div class="card empty"><strong>Noch niemand eingetragen</strong>Leg die erste Personengruppe an, z. B. Oma &amp; Opa.</div>';
@@ -404,18 +700,51 @@ function renderEvent(ev, focusSel){
   }
   var y = window.scrollY;
   app.innerHTML = h;
-  window.scrollTo(0, y);
-  if (focusSel){ var el = app.querySelector(focusSel); if (el){ el.focus({preventScroll:false}); } }
+  if (openPrices){ var d = app.querySelector("details.prices"); if (d) d.open = true; }
+  window.scrollTo(0, keepScroll === false ? 0 : y);
+  if (focusSel){ var el = app.querySelector(focusSel); if (el) el.focus(); }
 }
 
-/* ===== Neuer Spieltag ===== */
+/* ===== Dialoge ===== */
+function openModal(html, onClick){
+  var wrap = document.createElement("div");
+  wrap.className = "modal-back";
+  wrap.innerHTML = '<div class="modal" role="dialog" aria-modal="true">' + html + '</div>';
+  document.body.appendChild(wrap);
+  var close = function(){ wrap.remove(); setTimeout(renderIfPending, 0); };
+  wrap.addEventListener("click", function(e){
+    if (e.target === wrap || e.target.closest("[data-close]")) return close();
+    if (onClick) onClick(e, wrap, close);
+  });
+  return wrap;
+}
+function copyText(text, input){
+  var done = function(){ toast("Link kopiert"); };
+  if (navigator.clipboard && window.isSecureContext){ navigator.clipboard.writeText(text).then(done, function(){ fallback(); }); }
+  else fallback();
+  function fallback(){ if (input){ input.focus(); input.select(); try { document.execCommand("copy"); done(); } catch(e){} } }
+}
+function openShare(isNew){
+  var link = shareLink();
+  var canShare = !!navigator.share;
+  openModal(
+    '<h2>' + (isNew ? 'Gemeinsame Liste ist angelegt' : 'Link für die Familie') + '</h2>'+
+    '<p>Schick diesen Link an alle, die mit eintragen sollen, und öffne ihn auch selbst auf deinem Handy. Wer den Link hat, kann alles sehen und ändern, also nur an die richtigen Leute schicken.</p>'+
+    '<input class="share-link" id="shLink" readonly value="' + esc(link) + '">'+
+    '<div class="actions">' + (canShare ? '<button class="btn primary" id="shShare">Teilen …</button>' : '') +
+      '<button class="btn ' + (canShare ? 'ghost' : 'primary') + '" id="shCopy">Kopieren</button></div>'+
+    '<div class="actions" style="margin-top:8px"><button class="btn ghost" data-close>Fertig</button></div>',
+    function(e, wrap){
+      if (e.target.closest("#shCopy")) copyText(link, wrap.querySelector("#shLink"));
+      if (e.target.closest("#shShare")) navigator.share({title:"Arena-Karten", text:"Unsere gemeinsame Kartenliste für die EWE-Arena-Spiele:", url:link}).catch(function(){});
+    });
+}
 function openNewEvent(){
   var prev = state.events.filter(function(e){ return e.ewe && e.groups.some(function(g){ return g.people.length; }); })
     .sort(function(a,b){ return b.date.localeCompare(a.date); });
-  var wrap = document.createElement("div");
-  wrap.className = "modal-back";
-  wrap.innerHTML = '<div class="modal" role="dialog" aria-modal="true" aria-labelledby="nmH">'+
-    '<h2 id="nmH">Neuer Spieltag</h2>'+
+  var ewe = null;
+  var wrap = openModal(
+    '<h2>Neuer Spieltag</h2>'+
     '<label>Titel<input id="nmTitle" placeholder="z. B. Heimspiel gegen …" autocomplete="off"></label>'+
     '<label>Datum<input id="nmDate" type="date" value="'+isoToday()+'"></label>'+
     '<div class="q">Ist das ein EWE-Arena-Spiel?</div>'+
@@ -423,36 +752,31 @@ function openNewEvent(){
     (prev.length ? '<label id="nmCopyWrap" hidden>Personen übernehmen<select id="nmCopy"><option value="">Nein, leer starten</option>'+
       prev.map(function(e){ return '<option value="'+esc(e.id)+'">von „'+esc(e.title||"Spieltag")+'“ ('+parseIso(e.date).toLocaleDateString("de-DE")+')</option>'; }).join("")+
       '</select></label>' : '')+
-    '<div class="actions"><button class="btn ghost" data-close>Abbrechen</button><button class="btn primary" id="nmCreate" disabled>Anlegen</button></div>'+
-  '</div>';
-  document.body.appendChild(wrap);
-  var ewe = null;
-  var close = function(){ wrap.remove(); };
-  wrap.addEventListener("click", function(e){
-    if (e.target === wrap || e.target.closest("[data-close]")) return close();
-    var b = e.target.closest("[data-ewe]");
-    if (b){
-      ewe = b.getAttribute("data-ewe") === "1";
-      wrap.querySelectorAll("[data-ewe]").forEach(function(x){ x.classList.toggle("on", x === b); });
-      var cw = wrap.querySelector("#nmCopyWrap"); if (cw) cw.hidden = !ewe;
-      wrap.querySelector("#nmCreate").disabled = false;
-    }
-    if (e.target.closest("#nmCreate")){
-      var date = wrap.querySelector("#nmDate").value || isoToday();
-      var title = wrap.querySelector("#nmTitle").value.trim();
-      var ev = {id:uid(), title:title || ("Spieltag am " + parseIso(date).toLocaleDateString("de-DE")),
-        date:date, ewe:!!ewe, prices:latestPrices(), groups:[], createdAt:Date.now()};
-      var copySel = wrap.querySelector("#nmCopy");
-      if (ewe && copySel && copySel.value){
-        var src = findEvent(copySel.value);
-        if (src) ev.groups = src.groups.map(function(g){
-          return {id:uid(), name:g.name, paid:false, people:g.people.map(function(p){ return {id:uid(), name:p.name, type:p.type}; })};
-        });
+    '<div class="actions"><button class="btn ghost" data-close>Abbrechen</button><button class="btn primary" id="nmCreate" disabled>Anlegen</button></div>',
+    function(e, wrap, close){
+      var b = e.target.closest("[data-ewe]");
+      if (b){
+        ewe = b.getAttribute("data-ewe") === "1";
+        wrap.querySelectorAll("[data-ewe]").forEach(function(x){ x.classList.toggle("on", x === b); });
+        var cw = wrap.querySelector("#nmCopyWrap"); if (cw) cw.hidden = !ewe;
+        wrap.querySelector("#nmCreate").disabled = false;
       }
-      state.events.push(ev); save(); close();
-      location.hash = "#/e/" + ev.id;
-    }
-  });
+      if (e.target.closest("#nmCreate")){
+        var date = wrap.querySelector("#nmDate").value || isoToday();
+        var title = wrap.querySelector("#nmTitle").value.trim();
+        var ev = {id:uid(), title:title || ("Spieltag am " + parseIso(date).toLocaleDateString("de-DE")),
+          date:date, ewe:!!ewe, prices:latestPrices(), groups:[], createdAt:Date.now()};
+        var copySel = wrap.querySelector("#nmCopy");
+        if (ewe && copySel && copySel.value){
+          var src = findEvent(copySel.value);
+          if (src) ev.groups = src.groups.map(function(g){
+            return {id:uid(), name:g.name, paid:false, pos:g.pos, people:g.people.map(function(p){ return {id:uid(), name:p.name, type:p.type, pos:p.pos}; })};
+          });
+        }
+        state.events.push(ev); commit(ev); close();
+        location.hash = "#/e/" + ev.id;
+      }
+    });
   setTimeout(function(){ var t = wrap.querySelector("#nmTitle"); if (t) t.focus(); }, 50);
 }
 
@@ -463,38 +787,48 @@ app.addEventListener("click", function(e){
   if (act === "new-event") return openNewEvent();
   if (act === "export") return exportData();
   if (act === "import") return document.getElementById("importFile").click();
+  if (act === "create-family") return createFamily();
+  if (act === "share") return openShare(false);
+  if (act === "leave") return leaveFamily();
+  if (act === "retry") return location.reload();
   var ev = findEvent(currentId); if (!ev) return;
   var gEl = b.closest("[data-gid]"), pEl = b.closest("[data-pid]");
   var g = gEl ? ev.groups.find(function(x){ return x.id === gEl.getAttribute("data-gid"); }) : null;
   var p = (g && pEl) ? g.people.find(function(x){ return x.id === pEl.getAttribute("data-pid"); }) : null;
   switch (act){
     case "set-ewe":
-      ev.ewe = b.getAttribute("data-val") === "1"; save(); renderEvent(ev); break;
+      ev.ewe = b.getAttribute("data-val") === "1"; commit(ev, {ewe:ev.ewe}); renderEvent(ev); break;
     case "add-group":
-      var ng = newGroup(); ev.groups.push(ng); save(true);
+      var ng = newGroup(); ev.groups.push(ng);
+      var gp = {}; gp[gPath(ng)] = groupDoc(ng, ev.groups.length-1); commit(ev, gp, true);
       renderEvent(ev, '[data-gid="'+ng.id+'"] .pname'); break;
     case "del-group":
       if (!g) return;
       var named = g.people.filter(function(x){ return x.name.trim(); }).map(function(x){ return x.name.trim(); });
       if (named.length && !confirm("Gruppe mit " + named.join(", ") + " löschen?")) return;
-      ev.groups = ev.groups.filter(function(x){ return x !== g; }); save(); renderEvent(ev); break;
+      ev.groups = ev.groups.filter(function(x){ return x !== g; });
+      var dg = {}; dg[gPath(g)] = DELETE; commit(ev, dg); renderEvent(ev); break;
     case "add-person":
       if (!g) return;
       var last = g.people[g.people.length-1];
-      var np = newPerson(last ? last.type : "regulaer"); g.people.push(np); save(true);
+      var np = newPerson(last ? last.type : "regulaer"); g.people.push(np);
+      var ap = {}; ap[pPath(g, np)] = personDoc(np, g.people.length-1); commit(ev, ap, true);
       renderEvent(ev, '[data-pid="'+np.id+'"] .pname'); break;
     case "del-person":
       if (!g || !p) return;
-      g.people = g.people.filter(function(x){ return x !== p; }); save(); renderEvent(ev); break;
+      g.people = g.people.filter(function(x){ return x !== p; });
+      var dp = {}; dp[pPath(g, p)] = DELETE; commit(ev, dp); renderEvent(ev); break;
     case "set-type":
       if (!p) return;
-      p.type = b.getAttribute("data-val"); save(); renderEvent(ev); break;
+      p.type = b.getAttribute("data-val");
+      var tp = {}; tp[pPath(g, p) + ".type"] = p.type; commit(ev, tp); renderEvent(ev); break;
     case "toggle-paid":
       if (!g) return;
-      g.paid = !g.paid; save(); renderEvent(ev); break;
+      g.paid = !g.paid;
+      var pp = {}; pp[gPath(g) + ".paid"] = g.paid; commit(ev, pp); renderEvent(ev); break;
     case "delete-event":
-      if (!confirm("„" + (ev.title || "Spieltag") + "“ wirklich löschen? Das lässt sich nicht rückgängig machen.")) return;
-      state.events = state.events.filter(function(x){ return x !== ev; }); save();
+      if (!confirm("„" + (ev.title || "Spieltag") + "“ wirklich löschen? Das gilt für alle, die die Liste nutzen, und lässt sich nicht rückgängig machen.")) return;
+      removeEvent(ev);
       location.hash = "#/"; break;
   }
 });
@@ -510,22 +844,21 @@ function ctx(el){
 app.addEventListener("input", function(e){
   var el = e.target, f = el.getAttribute && el.getAttribute("data-field"); if (!f) return;
   var c = ctx(el); if (!c.ev) return;
-  if (f === "title"){ c.ev.title = el.value; document.title = (el.value || "Spieltag") + " · Arena-Karten"; saveSoon(); }
-  else if (f === "gname" && c.g){ c.g.name = el.value; saveSoon(); }
-  else if (f === "pname" && c.p){ c.p.name = el.value; saveSoon(); }
+  if (f === "title"){ c.ev.title = el.value; document.title = (el.value || "Spieltag") + " · Arena-Karten"; edit(c.ev, "title", el.value); }
+  else if (f === "gname" && c.g){ c.g.name = el.value; edit(c.ev, gPath(c.g) + ".name", el.value); }
+  else if (f === "pname" && c.p){ c.p.name = el.value; edit(c.ev, pPath(c.g, c.p) + ".name", el.value); }
 });
 app.addEventListener("change", function(e){
   var el = e.target, f = el.getAttribute && el.getAttribute("data-field"); if (!f) return;
   var c = ctx(el); if (!c.ev) return;
-  if (f === "date"){ if (el.value){ c.ev.date = el.value; save(); } else { el.value = c.ev.date; } }
+  if (f === "date"){ if (el.value){ c.ev.date = el.value; commit(c.ev, {date:c.ev.date}); } else { el.value = c.ev.date; } }
   else if (f === "price"){
     var n = Number(String(el.value).replace(/\s|€/g,"").replace(",", "."));
-    if (isFinite(n) && n >= 0 && el.value.trim() !== ""){ c.ev.prices[el.getAttribute("data-type")] = Math.round(n*100)/100; save(); }
-    var open = !!el.closest("details") && el.closest("details").open;
+    var ty = el.getAttribute("data-type");
+    if (isFinite(n) && n >= 0 && el.value.trim() !== ""){ c.ev.prices[ty] = Math.round(n*100)/100; var pr = {}; pr["prices." + ty] = c.ev.prices[ty]; commit(c.ev, pr); }
     renderEvent(c.ev);
-    if (open){ var d = app.querySelector("details.prices"); if (d) d.open = true; }
   }
-  else if (f === "title" || f === "gname" || f === "pname"){ clearTimeout(saveTimer); save(); }
+  else if ((f === "title" || f === "gname" || f === "pname") && pendingEdits[c.ev.id]){ flushEdits(c.ev.id); }
 });
 app.addEventListener("keydown", function(e){
   if (e.key !== "Enter") return;
@@ -537,8 +870,9 @@ app.addEventListener("keydown", function(e){
     if (idx < c.g.people.length - 1){
       var nx = app.querySelector('[data-pid="'+c.g.people[idx+1].id+'"] .pname'); if (nx) nx.focus();
     } else {
-      clearTimeout(saveTimer);
-      var np = newPerson(c.p.type); c.g.people.push(np); save(true);
+      flushEdits(c.ev.id);
+      var np = newPerson(c.p.type); c.g.people.push(np);
+      var ep = {}; ep[pPath(c.g, np)] = personDoc(np, c.g.people.length-1); commit(c.ev, ep, true);
       renderEvent(c.ev, '[data-pid="'+np.id+'"] .pname');
     }
   } else { el.blur(); }
@@ -546,7 +880,8 @@ app.addEventListener("keydown", function(e){
 
 /* ===== Backup ===== */
 function exportData(){
-  var blob = new Blob([JSON.stringify(state, null, 2)], {type:"application/json"});
+  flushAll();
+  var blob = new Blob([JSON.stringify({version:1, events:state.events}, null, 2)], {type:"application/json"});
   var a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = "arena-karten-backup-" + isoToday() + ".json";
@@ -560,13 +895,14 @@ document.getElementById("importFile").addEventListener("change", function(e){
     try {
       var d = JSON.parse(r.result);
       if (!d || !Array.isArray(d.events)) throw new Error("format");
+      if (!confirm(d.events.length + " Spieltag(e) aus dem Backup übernehmen? Gleiche Spieltage werden dabei durch die Version aus dem Backup ersetzt.")) return;
       d.events.forEach(function(ev){
-        ev.groups = Array.isArray(ev.groups) ? ev.groups : [];
-        ev.prices = Object.assign({}, DEFAULT_PRICES, ev.prices || {});
-        ev.groups.forEach(function(g){ g.people = Array.isArray(g.people) ? g.people : []; });
+        normalize(ev); if (!ev.id) ev.id = uid();
+        var i = state.events.findIndex(function(x){ return x.id === ev.id; });
+        if (i >= 0) state.events[i] = ev; else state.events.push(ev);
+        commit(ev, null, true);
       });
-      if (!confirm("Backup mit " + d.events.length + " Spieltag(en) laden? Die aktuellen Daten auf diesem Gerät werden ersetzt.")) return;
-      state = d; save(); route();
+      toast("Backup geladen"); route();
     } catch(err){ alert("Diese Datei ist kein gültiges Backup."); }
     finally { e.target.value = ""; }
   };
@@ -574,16 +910,21 @@ document.getElementById("importFile").addEventListener("change", function(e){
 });
 
 /* ===== Navigation ===== */
-function route(){
-  var m = location.hash.match(/^#\/e\/(.+)$/);
+function route(keepScroll){
+  var h = location.hash;
+  var k = h.match(/^#k=([a-z0-9]{24,64})$/i);
+  if (k){ joinFamily(k[1].toLowerCase()); return; }
+  var m = h.match(/^#\/e\/(.+)$/);
   if (m){
     var ev = findEvent(decodeURIComponent(m[1]));
-    if (ev){ renderEvent(ev); window.scrollTo(0,0); return; }
+    if (ev){ renderEvent(ev, null, keepScroll ? true : false); return; }
+    if (status === "connecting" && keepScroll !== true){ app.innerHTML = '<header class="top"><div class="wrap"><h1>Lade …</h1></div></header>'; return; }
   }
-  renderList();
+  renderList(keepScroll);
 }
-window.addEventListener("hashchange", route);
+window.addEventListener("hashchange", function(){ route(); });
 route();
+if (familyCode) connectCloud();
 })();
 </script>
 </body>
